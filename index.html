@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2937">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Familia">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Calendario Familia</title>
+<style>
+  :root{
+    --bg:#f3f4f6; --card:#fff; --text:#111827; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#1f2937; --hoy:#fde68a; --sel:#1f2937;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b0f17; --card:#161b26; --text:#f3f4f6; --muted:#9ca3af; --line:#273042;
+           --accent:#f3f4f6; --hoy:#4b3f12; --sel:#e5e7eb; }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .oculto{display:none!important}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+
+  /* Login */
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  #login form{background:var(--card);padding:28px;border-radius:18px;width:100%;max-width:360px;
+    box-shadow:0 10px 30px rgba(0,0,0,.08)}
+  #login h1{margin:0 0 4px;font-size:24px}
+  #login p{margin:0 0 20px;color:var(--muted)}
+
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+  input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;
+    background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+  textarea{resize:vertical;min-height:70px}
+  .btn{display:block;width:100%;margin-top:18px;padding:13px;border-radius:12px;
+    background:var(--accent);color:var(--bg);font-weight:600}
+  .btn.sec{background:transparent;color:#dc2626;border:1px solid #dc2626}
+  .links{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+  .links button{color:#2563eb;font-size:14px;text-align:center}
+  .ok{color:#16a34a!important}
+  .error{color:#dc2626;font-size:14px;min-height:20px;margin-top:10px}
+
+  /* App */
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+  header h2{margin:0;font-size:20px}
+  .nav button{width:38px;height:38px;border-radius:50%;font-size:20px}
+  .nav button:active{background:var(--line)}
+  #btnHoy{width:auto!important;height:auto!important;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:20px;margin-right:6px}
+
+  .cal{margin:0 10px;background:var(--card);border-radius:16px;padding:8px;
+    box-shadow:0 2px 8px rgba(0,0,0,.05)}
+  .dsem,.grilla{display:grid;grid-template-columns:repeat(7,1fr)}
+  .dsem div{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
+  .dia{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    padding-top:6px;border-radius:12px;font-size:15px;position:relative}
+  .dia.fuera{color:var(--muted);opacity:.45}
+  .dia.hoy .num{background:var(--hoy);border-radius:50%}
+  .dia .num{width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+  .dia.sel{background:var(--sel);color:var(--card)}
+  .dia.sel .num{background:transparent}
+  .puntos{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap;justify-content:center;max-width:90%}
+  .puntos i{width:6px;height:6px;border-radius:50%;display:block}
+
+  .lista{padding:14px 12px 110px}
+  .lista h3{margin:4px 6px 10px;font-size:15px;color:var(--muted);font-weight:600}
+  .ev{display:flex;gap:12px;align-items:stretch;background:var(--card);border-radius:14px;
+    padding:12px;margin-bottom:8px;box-shadow:0 1px 4px rgba(0,0,0,.05);width:100%;text-align:left}
+  .ev .barra{width:5px;border-radius:4px;flex:none}
+  .ev .hora{font-size:13px;color:var(--muted);min-width:44px}
+  .ev .tit{font-weight:600}
+  .ev .det{font-size:13px;color:var(--muted)}
+  .vacio{color:var(--muted);text-align:center;padding:20px}
+
+  #fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;
+    border-radius:50%;background:var(--accent);color:var(--bg);font-size:32px;line-height:1;
+    box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  #salir{position:fixed;left:16px;bottom:calc(26px + env(safe-area-inset-bottom));font-size:13px;color:var(--muted)}
+
+  /* Hoja para crear/editar */
+  #fondo{position:fixed;inset:0;background:rgba(0,0,0,.4)}
+  #hoja{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;
+    padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;
+    max-width:560px;margin:0 auto}
+  #hoja h3{margin:0 0 4px}
+  .fila{display:flex;gap:10px}
+  .fila > div{flex:1}
+  .quien{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .quien button{padding:8px 14px;border-radius:20px;border:2px solid var(--line);font-size:14px}
+  .quien button.on{color:#fff}
+  .check{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:15px;color:var(--text)}
+  .check input{width:20px;height:20px}
+</style>
+</head>
+<body>
+
+<!-- Pantalla de ingreso -->
+<section id="login" class="oculto">
+  <form id="formLogin">
+    <h1 id="tituloLogin">Calendario Familia</h1>
+    <p id="loginSub">Ingresá con tu email y contraseña.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="pass">Contraseña</label>
+    <input id="pass" type="password" autocomplete="current-password" required minlength="6">
+    <div id="bloqueConf" class="oculto">
+      <label for="pass2">Repetí la contraseña</label>
+      <input id="pass2" type="password" autocomplete="new-password" minlength="6">
+    </div>
+    <button class="btn" type="submit" id="btnLogin">Entrar</button>
+    <div class="error" id="errLogin"></div>
+    <div class="links">
+      <button type="button" id="lnkModo">Es mi primera vez: crear mi cuenta</button>
+      <button type="button" id="lnkOlvide">Olvidé mi contraseña</button>
+    </div>
+  </form>
+</section>
+
+<!-- App -->
+<section id="app" class="oculto">
+  <header>
+    <h2 id="mesTitulo"></h2>
+    <div class="nav">
+      <button id="btnHoy">Hoy</button>
+      <button id="prev" aria-label="Mes anterior">‹</button>
+      <button id="next" aria-label="Mes siguiente">›</button>
+    </div>
+  </header>
+  <div class="cal">
+    <div class="dsem"><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
+    <div class="grilla" id="grilla"></div>
+  </div>
+  <div class="lista">
+    <h3 id="diaTitulo"></h3>
+    <div id="eventosDia"></div>
+  </div>
+  <button id="salir">Salir</button>
+  <button id="fab" aria-label="Nuevo evento">+</button>
+</section>
+
+<!-- Hoja de evento -->
+<div id="fondo" class="oculto"></div>
+<form id="hoja" class="oculto">
+  <h3 id="hojaTitulo">Nuevo evento</h3>
+  <label for="fTitulo">Qué</label>
+  <input id="fTitulo" required maxlength="80" placeholder="Ej: Cumpleaños de la abuela">
+  <div class="fila">
+    <div><label for="fFecha">Fecha</label><input id="fFecha" type="date" required></div>
+    <div><label for="fHora">Hora (opcional)</label><input id="fHora" type="time"></div>
+  </div>
+  <label>Para quién</label>
+  <div class="quien" id="fQuien"></div>
+  <label class="check"><input type="checkbox" id="fAnual"> Se repite todos los años</label>
+  <label for="fNotas">Notas</label>
+  <textarea id="fNotas" maxlength="500" placeholder="Lugar, qué llevar…"></textarea>
+  <button class="btn" type="submit">Guardar</button>
+  <button class="btn sec oculto" type="button" id="fBorrar">Borrar evento</button>
+  <div class="error" id="errHoja"></div>
+</form>
+
+<script type="module">
+import { firebaseConfig, FAMILIA, TITULO_APP } from "./config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence }
+  from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence);
+const db = initializeFirestore(app, { localCache: persistentLocalCache() });
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const may = t => t.charAt(0).toUpperCase() + t.slice(1);
+const colorDe = nombre => (FAMILIA.find(f => f.nombre === nombre) || FAMILIA[0]).color;
+
+document.title = TITULO_APP;
+$("tituloLogin").textContent = TITULO_APP;
+
+let eventos = [];          // [{id, titulo, fecha, hora, quien, notas, anual}]
+let mesVisto = new Date(); mesVisto.setDate(1);
+let diaSel = iso(new Date());
+let editando = null;       // id del evento en edición
+let quienSel = FAMILIA[0].nombre;
+let desuscribir = null;
+
+/* ---------- Ingreso ---------- */
+onAuthStateChanged(auth, user => {
+  if (user) {
+    $("login").classList.add("oculto");
+    $("app").classList.remove("oculto");
+    try { const u = localStorage.getItem("ultimoQuien"); if (u && FAMILIA.some(f => f.nombre === u)) quienSel = u; } catch (e) {}
+    escuchar();
+    render();
+  } else {
+    if (desuscribir) { desuscribir(); desuscribir = null; }
+    $("app").classList.add("oculto");
+    $("login").classList.remove("oculto");
+  }
+});
+
+let modoCrear = false;
+auth.languageCode = "es";
+function msg(t, ok) { $("errLogin").textContent = t; $("errLogin").classList.toggle("ok", !!ok); }
+
+$("lnkModo").onclick = () => {
+  modoCrear = !modoCrear;
+  $("bloqueConf").classList.toggle("oculto", !modoCrear);
+  $("pass2").required = modoCrear;
+  $("pass").autocomplete = modoCrear ? "new-password" : "current-password";
+  $("btnLogin").textContent = modoCrear ? "Crear mi cuenta" : "Entrar";
+  $("loginSub").textContent = modoCrear ? "Usá tu email y elegí una contraseña (mínimo 6 caracteres)." : "Ingresá con tu email y contraseña.";
+  $("lnkModo").textContent = modoCrear ? "Ya tengo cuenta: entrar" : "Es mi primera vez: crear mi cuenta";
+  msg("");
+};
+
+$("lnkOlvide").onclick = async () => {
+  const em = $("email").value.trim();
+  if (!em) { msg("Escribí tu email arriba y tocá de nuevo."); return; }
+  try { await sendPasswordResetEmail(auth, em); msg("Te mandamos un email para elegir una contraseña nueva (mirá también en spam).", true); }
+  catch (err) { msg("No se pudo enviar el email. Revisá la dirección."); }
+};
+
+$("formLogin").addEventListener("submit", async e => {
+  e.preventDefault();
+  msg("");
+  const em = $("email").value.trim(), pw = $("pass").value;
+  if (modoCrear) {
+    if (pw !== $("pass2").value) { msg("Las contraseñas no coinciden."); return; }
+    try { await createUserWithEmailAndPassword(auth, em, pw); }
+    catch (err) {
+      msg(err.code === "auth/email-already-in-use" ? "Ya existe una cuenta con ese email: entrá con tu contraseña."
+        : err.code === "auth/weak-password" ? "La contraseña tiene que tener al menos 6 caracteres."
+        : "No se pudo crear la cuenta. Probá de nuevo.");
+    }
+  } else {
+    try { await signInWithEmailAndPassword(auth, em, pw); }
+    catch (err) { msg("Email o contraseña incorrectos."); }
+  }
+});
+$("salir").onclick = () => { if (confirm("¿Cerrar sesión?")) signOut(auth); };
+
+/* ---------- Datos en tiempo real ---------- */
+function escuchar() {
+  if (desuscribir) return;
+  desuscribir = onSnapshot(collection(db, "eventos"), snap => {
+    eventos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  }, err => {
+    console.error(err);
+    $("eventosDia").textContent = "Tu email no está autorizado para ver este calendario. Pedile a Damián que lo agregue.";
+  });
+}
+
+// Eventos que caen en una fecha (incluye los anuales)
+function eventosDel(fechaIso) {
+  const md = fechaIso.slice(5);
+  return eventos
+    .filter(e => e.fecha === fechaIso || (e.anual && e.fecha.slice(5) === md && e.fecha <= fechaIso))
+    .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+}
+
+/* ---------- Dibujo ---------- */
+function render() {
+  const y = mesVisto.getFullYear(), m = mesVisto.getMonth();
+  $("mesTitulo").textContent = may(mesVisto.toLocaleDateString("es", { month: "long", year: "numeric" }));
+
+  const grilla = $("grilla");
+  grilla.innerHTML = "";
+  const primero = new Date(y, m, 1);
+  const offset = (primero.getDay() + 6) % 7;     // lunes primero
+  const inicio = new Date(y, m, 1 - offset);
+  const hoy = iso(new Date());
+
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(inicio); d.setDate(inicio.getDate() + i);
+    if (i === 35 && d.getMonth() !== m) break;     // no mostrar 6ª fila vacía
+    const f = iso(d);
+    const cel = document.createElement("button");
+    cel.className = "dia" + (d.getMonth() !== m ? " fuera" : "") + (f === hoy ? " hoy" : "") + (f === diaSel ? " sel" : "");
+    const num = document.createElement("span"); num.className = "num"; num.textContent = d.getDate();
+    cel.appendChild(num);
+    const evs = eventosDel(f);
+    if (evs.length) {
+      const pts = document.createElement("div"); pts.className = "puntos";
+      evs.slice(0, 4).forEach(ev => { const p = document.createElement("i"); p.style.background = colorDe(ev.quien); pts.appendChild(p); });
+      cel.appendChild(pts);
+    }
+    cel.onclick = () => {
+      diaSel = f;
+      if (d.getMonth() !== m) { mesVisto = new Date(d.getFullYear(), d.getMonth(), 1); }
+      render();
+    };
+    grilla.appendChild(cel);
+  }
+  renderDia();
+}
+
+function renderDia() {
+  const [yy, mm, dd] = diaSel.split("-").map(Number);
+  const fecha = new Date(yy, mm - 1, dd);
+  $("diaTitulo").textContent = may(fecha.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" }));
+  const cont = $("eventosDia");
+  cont.innerHTML = "";
+  const evs = eventosDel(diaSel);
+  if (!evs.length) {
+    const v = document.createElement("div"); v.className = "vacio"; v.textContent = "Nada para este día. Tocá + para agregar.";
+    cont.appendChild(v); return;
+  }
+  evs.forEach(ev => {
+    const b = document.createElement("button"); b.className = "ev";
+    const barra = document.createElement("div"); barra.className = "barra"; barra.style.background = colorDe(ev.quien);
+    const hora = document.createElement("div"); hora.className = "hora"; hora.textContent = ev.hora || "Todo el día";
+    const txt = document.createElement("div");
+    const t = document.createElement("div"); t.className = "tit"; t.textContent = ev.titulo;
+    const det = document.createElement("div"); det.className = "det";
+    det.textContent = [ev.quien, ev.anual ? "cada año" : "", ev.notas].filter(Boolean).join(" · ");
+    txt.append(t, det);
+    b.append(barra, hora, txt);
+    b.onclick = () => abrirHoja(ev);
+    cont.appendChild(b);
+  });
+}
+
+$("prev").onclick = () => { mesVisto.setMonth(mesVisto.getMonth() - 1); render(); };
+$("next").onclick = () => { mesVisto.setMonth(mesVisto.getMonth() + 1); render(); };
+$("btnHoy").onclick = () => { const h = new Date(); mesVisto = new Date(h.getFullYear(), h.getMonth(), 1); diaSel = iso(h); render(); };
+
+// Deslizar para cambiar de mes
+let x0 = null;
+$("grilla").addEventListener("touchstart", e => x0 = e.touches[0].clientX, { passive: true });
+$("grilla").addEventListener("touchend", e => {
+  if (x0 === null) return;
+  const dx = e.changedTouches[0].clientX - x0; x0 = null;
+  if (Math.abs(dx) > 60) (dx < 0 ? $("next") : $("prev")).click();
+});
+
+/* ---------- Crear / editar ---------- */
+function pintarQuien(sel) {
+  const c = $("fQuien"); c.innerHTML = "";
+  FAMILIA.forEach(f => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = f.nombre;
+    b.style.borderColor = f.color;
+    if (f.nombre === sel) { b.classList.add("on"); b.style.background = f.color; }
+    b.onclick = () => { quienSelHoja = f.nombre; pintarQuien(f.nombre); };
+    c.appendChild(b);
+  });
+}
+let quienSelHoja = null;
+
+function abrirHoja(ev) {
+  editando = ev ? ev.id : null;
+  $("hojaTitulo").textContent = ev ? "Editar evento" : "Nuevo evento";
+  $("fTitulo").value = ev ? ev.titulo : "";
+  $("fFecha").value = ev ? ev.fecha : diaSel;
+  $("fHora").value = ev ? (ev.hora || "") : "";
+  $("fNotas").value = ev ? (ev.notas || "") : "";
+  $("fAnual").checked = ev ? !!ev.anual : false;
+  quienSelHoja = ev ? ev.quien : quienSel;
+  pintarQuien(quienSelHoja);
+  $("fBorrar").classList.toggle("oculto", !ev);
+  $("errHoja").textContent = "";
+  $("fondo").classList.remove("oculto");
+  $("hoja").classList.remove("oculto");
+}
+function cerrarHoja() { $("fondo").classList.add("oculto"); $("hoja").classList.add("oculto"); }
+
+$("fab").onclick = () => abrirHoja(null);
+$("fondo").onclick = cerrarHoja;
+
+$("hoja").addEventListener("submit", async e => {
+  e.preventDefault();
+  const datos = {
+    titulo: $("fTitulo").value.trim(),
+    fecha: $("fFecha").value,
+    hora: $("fHora").value || "",
+    quien: quienSelHoja,
+    notas: $("fNotas").value.trim(),
+    anual: $("fAnual").checked
+  };
+  if (!datos.titulo || !datos.fecha) return;
+  try {
+    if (editando) {
+      await updateDoc(doc(db, "eventos", editando), { ...datos, editadoPor: auth.currentUser.email, editado: serverTimestamp() });
+    } else {
+      await addDoc(collection(db, "eventos"), { ...datos, creadoPor: auth.currentUser.email, creado: serverTimestamp() });
+    }
+    quienSel = datos.quien; try { localStorage.setItem("ultimoQuien", datos.quien); } catch (e) {}
+    diaSel = datos.fecha;
+    const [yy, mm] = datos.fecha.split("-").map(Number);
+    mesVisto = new Date(yy, mm - 1, 1);
+    cerrarHoja(); render();
+  } catch (err) {
+    console.error(err);
+    $("errHoja").textContent = "No se pudo guardar. Revisá la conexión.";
+  }
+});
+
+$("fBorrar").onclick = async () => {
+  if (!editando || !confirm("¿Borrar este evento?")) return;
+  try { await deleteDoc(doc(db, "eventos", editando)); cerrarHoja(); }
+  catch (err) { $("errHoja").textContent = "No se pudo borrar."; }
+};
+
+/* ---------- Modo app (PWA) ---------- */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
