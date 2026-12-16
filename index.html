@@ -48,10 +48,15 @@
 
   /* App */
   header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
-  header h2{margin:0;font-size:20px}
-  .nav button{width:38px;height:38px;border-radius:50%;font-size:20px}
+  header h2{margin:0;font-size:20px;white-space:nowrap}
+  .nav{display:flex;align-items:center;flex:none}
+  .nav button{width:36px;height:36px;border-radius:50%;font-size:20px}
   .nav button:active{background:var(--line)}
-  #btnHoy{width:auto!important;height:auto!important;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:20px;margin-right:6px}
+  #btnAvisos{font-size:18px;margin-right:2px}
+  #btnAvisos.on{background:#fde68a}
+  #aviso{margin:0 12px 10px;padding:10px 12px;border-radius:12px;background:var(--card);font-size:14px;
+    box-shadow:0 1px 4px rgba(0,0,0,.05)}
+  #btnHoy{width:auto!important;height:auto!important;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:20px;margin:0 2px}
 
   .cal{margin:0 10px;background:var(--card);border-radius:16px;padding:8px;
     box-shadow:0 2px 8px rgba(0,0,0,.05)}
@@ -126,11 +131,13 @@
   <header>
     <h2 id="mesTitulo"></h2>
     <div class="nav">
+      <button id="btnAvisos" aria-label="Activar avisos" title="Avisos">🔔</button>
       <button id="btnHoy">Hoy</button>
       <button id="prev" aria-label="Mes anterior">‹</button>
       <button id="next" aria-label="Mes siguiente">›</button>
     </div>
   </header>
+  <div id="aviso" class="oculto"></div>
   <div class="cal">
     <div class="dsem"><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
     <div class="grilla" id="grilla"></div>
@@ -164,12 +171,13 @@
 </form>
 
 <script type="module">
-import { firebaseConfig, FAMILIA, TITULO_APP } from "./config.js";
+import { firebaseConfig, FAMILIA, TITULO_APP, VAPID_KEY } from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp }
+import { initializeFirestore, persistentLocalCache, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getMessaging, getToken, isSupported } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -200,6 +208,7 @@ onAuthStateChanged(auth, user => {
     try { const u = localStorage.getItem("ultimoQuien"); if (u && FAMILIA.some(f => f.nombre === u)) quienSel = u; } catch (e) {}
     escuchar();
     render();
+    estadoAvisos(true);
   } else {
     if (desuscribir) { desuscribir(); desuscribir = null; }
     $("app").classList.add("oculto");
@@ -271,7 +280,7 @@ function eventosDel(fechaIso) {
 /* ---------- Dibujo ---------- */
 function render() {
   const y = mesVisto.getFullYear(), m = mesVisto.getMonth();
-  $("mesTitulo").textContent = may(mesVisto.toLocaleDateString("es", { month: "long", year: "numeric" }));
+  $("mesTitulo").textContent = may(mesVisto.toLocaleDateString("es", { month: "long" })) + " " + y;
 
   const grilla = $("grilla");
   grilla.innerHTML = "";
@@ -411,7 +420,58 @@ $("fBorrar").onclick = async () => {
 };
 
 /* ---------- Modo app (PWA) ---------- */
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+const swListo = ("serviceWorker" in navigator)
+  ? navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).catch(() => null)
+  : Promise.resolve(null);
+
+/* ---------- Avisos (notificaciones) ---------- */
+function avisar(t) { $("aviso").textContent = t; $("aviso").classList.toggle("oculto", !t); }
+const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const instalada = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+async function registrarTelefono() {
+  const reg = await swListo;
+  if (!reg || !(await isSupported())) throw new Error("no-soportado");
+  const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) throw new Error("sin-token");
+  await setDoc(doc(db, "tokens", token), {
+    email: auth.currentUser.email,
+    equipo: esIOS ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Otro",
+    actualizado: serverTimestamp()
+  });
+  try { localStorage.setItem("avisosOK", "1"); } catch (e) {}
+}
+
+// Al entrar: si ya dio permiso, renueva el registro en silencio
+async function estadoAvisos(alEntrar) {
+  const on = ("Notification" in window) && Notification.permission === "granted";
+  $("btnAvisos").classList.toggle("on", on);
+  if (on && alEntrar) { try { await registrarTelefono(); } catch (e) { console.warn(e); } }
+}
+
+$("btnAvisos").onclick = async () => {
+  if (esIOS && !instalada) {
+    avisar("En iPhone, primero agregá la app a la pantalla de inicio (Compartir → Agregar a inicio) y abrila desde ese ícono. Después tocá 🔔.");
+    return;
+  }
+  if (!("Notification" in window)) { avisar("Este navegador no permite notificaciones. En Android usá Chrome; en iPhone, la app instalada en la pantalla de inicio."); return; }
+  if (Notification.permission === "denied") {
+    avisar("Las notificaciones están bloqueadas para esta app. Activalas en los ajustes del teléfono (Notificaciones) y volvé a tocar 🔔.");
+    return;
+  }
+  avisar("Activando avisos…");
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== "granted") { avisar("No se activaron los avisos. Si cambiás de idea, tocá 🔔 otra vez."); return; }
+    await registrarTelefono();
+    estadoAvisos(false);
+    avisar("¡Listo! Vas a recibir un aviso a las 8:00, dos días antes de cada evento y el mismo día.");
+    setTimeout(() => avisar(""), 8000);
+  } catch (e) {
+    console.error(e);
+    avisar("No se pudieron activar los avisos en este teléfono. Probá de nuevo con buena conexión.");
+  }
+};
 </script>
 </body>
 </html>

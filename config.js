@@ -24,3 +24,6 @@ export const FAMILIA = [
 ];
 
 export const TITULO_APP = "Calendario Familia";
+
+// 3) Clave pública para las notificaciones (Firebase > Cloud Messaging > Certificados push web)
+export const VAPID_KEY = "BIcoT1QQ-L4RHMHt8pUq9QKBaemV0KXbubsINMOJFP-UPHxjXrNQ2NCua3Go7LVweZJDn_vHNdeXUT6g9q4--N0";
