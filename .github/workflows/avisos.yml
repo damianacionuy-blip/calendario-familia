@@ -1,0 +1,44 @@
+name: Avisos diarios
+
+on:
+  schedule:
+    # 10:58 UTC = 7:58 en Uruguay (GitHub puede demorar unos minutos)
+    - cron: "58 10 * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Mandar solo una notificación de prueba"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install firebase-admin@12 --no-save --prefix avisos
+      - name: Enviar avisos
+        run: node avisos/enviar.mjs
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          PRUEBA: ${{ inputs.prueba }}
+      # GitHub pausa las tareas programadas de repos sin actividad por 60 días.
+      # Una vez por mes se registra un cambio mínimo para que siga activa.
+      - name: Mantener activa la tarea
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date +%d)" = "01" ]; then
+            date -u > avisos/ultimo-chequeo.txt
+            git config user.name "avisos-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add avisos/ultimo-chequeo.txt
+            git commit -m "Mantener activos los avisos"
+            git push
+          fi
